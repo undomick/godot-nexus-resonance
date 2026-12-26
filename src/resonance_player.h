@@ -6,6 +6,7 @@
 #include <godot_cpp/classes/audio_stream_playback.hpp>
 #include <godot_cpp/classes/audio_stream_player3d.hpp>
 #include <godot_cpp/classes/curve.hpp>
+#include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/classes/viewport.hpp>
@@ -495,8 +496,8 @@ class ResonanceReverbStream : public AudioStream {
     static void _bind_methods();
 };
 
-class ResonancePlayer : public AudioStreamPlayer3D {
-    GDCLASS(ResonancePlayer, AudioStreamPlayer3D)
+class ResonancePlayer : public Node3D {
+    GDCLASS(ResonancePlayer, Node3D)
     friend class ResonanceStreamPlayback;
     friend class ResonanceReverbPlayback;
 
@@ -801,13 +802,20 @@ class ResonancePlayer : public AudioStreamPlayer3D {
     void _refresh_config_cache();
     static bool _steam_sim_distance_attenuation_enabled(const ConfigCache& c);
 
+    AudioStreamPlayer3D* internal_player_ = nullptr;
+    bool internal_player_parented_ = false;
+    bool autoplay_ = false;
+    AudioStreamPlayer3D::AttenuationModel user_attenuation_model_ = AudioStreamPlayer3D::ATTENUATION_INVERSE_DISTANCE;
+    float user_max_distance_ = 0.0f;
+    void _on_internal_asp3d_finished();
+
   protected:
     static void _bind_methods();
     void _notification(int p_what);
     void _validate_property(PropertyInfo& p_property) const;
 
   public:
-    ResonancePlayer() = default;
+    ResonancePlayer();
     ~ResonancePlayer() override;
 
     void _enter_tree() override;
@@ -826,6 +834,56 @@ class ResonancePlayer : public AudioStreamPlayer3D {
     /// For AnimationPlayer method tracks: sets the stream and plays it. from_position is the clip's start offset.
     void play_animation_audio_clip(const Ref<AudioStream>& p_stream, float from_position = 0.0f);
     void stop();
+    /// Immediate stop (bypasses reverb/pathing tail drain), used on tree exit and runtime shutdown.
+    void hard_stop();
+
+    // Forwarded AudioStreamPlayer3D API so scenes and GDScript callers stay unchanged
+    bool is_playing() const;
+    void set_playing(bool p_enable);
+    float get_playback_position();
+    void seek(float p_to_position);
+    Ref<AudioStreamPlayback> get_stream_playback();
+    bool has_stream_playback();
+
+    void set_volume_db(float p_db);
+    float get_volume_db() const;
+    void set_unit_size(float p_size);
+    float get_unit_size() const;
+    void set_max_db(float p_db);
+    float get_max_db() const;
+    void set_pitch_scale(float p_scale);
+    float get_pitch_scale() const;
+    void set_autoplay(bool p_enable);
+    bool is_autoplay_enabled() const;
+    void set_stream_paused(bool p_pause);
+    bool get_stream_paused() const;
+    void set_max_distance(float p_meters);
+    float get_max_distance() const;
+    void set_max_polyphony(int p_max_polyphony);
+    int get_max_polyphony() const;
+    void set_panning_strength(float p_panning_strength);
+    float get_panning_strength() const;
+    void set_bus(const StringName& p_bus);
+    StringName get_bus() const;
+    void set_attenuation_model_raw(int p_model);
+    int get_attenuation_model_raw() const;
+
+    void set_area_mask(uint32_t p_mask);
+    uint32_t get_area_mask() const;
+    void set_emission_angle_enabled(bool p_enable);
+    bool is_emission_angle_enabled() const;
+    void set_emission_angle(float p_angle);
+    float get_emission_angle() const;
+    void set_emission_angle_filter_attenuation_db(float p_attenuation_db);
+    float get_emission_angle_filter_attenuation_db() const;
+    void set_attenuation_filter_cutoff_hz(float p_freq);
+    float get_attenuation_filter_cutoff_hz() const;
+    void set_attenuation_filter_db(float p_db);
+    float get_attenuation_filter_db() const;
+    void set_doppler_tracking_raw(int p_tracking);
+    int get_doppler_tracking_raw() const;
+    void set_playback_type_raw(int p_playback_type);
+    int get_playback_type_raw() const;
 
     void set_pathing_probe_volume(const NodePath& p_path);
     NodePath get_pathing_probe_volume() const;

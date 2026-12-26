@@ -3,6 +3,7 @@
 #include "resonance_audio_effect.h"
 #include "resonance_constants.h"
 #include "resonance_key_enum_hint.h"
+#include "resonance_player.h"
 #include "resonance_server.h"
 
 #include <godot_cpp/classes/audio_stream_player.hpp>
@@ -189,8 +190,8 @@ void ResonanceRuntime::prepare_for_shutdown() {
 
     TypedArray<Node> players = tree->get_nodes_in_group("resonance_player");
     for (int i = 0; i < players.size(); i++) {
-        if (AudioStreamPlayer3D* p = Object::cast_to<AudioStreamPlayer3D>(players[i]))
-            p->AudioStreamPlayer3D::stop();
+        if (ResonancePlayer* p = Object::cast_to<ResonancePlayer>(players[i]))
+            p->hard_stop();
     }
     TypedArray<Node> ambisonic_players = tree->get_nodes_in_group("resonance_ambisonic_player");
     for (int i = 0; i < ambisonic_players.size(); i++) {
