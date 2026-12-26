@@ -143,7 +143,6 @@ void ResonancePlayer::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "exclude_from_debug"), "set_exclude_from_debug", "get_exclude_from_debug");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_directivity_gizmo"), "set_show_directivity_gizmo", "get_show_directivity_gizmo");
 
-
     BIND_ENUM_CONSTANT(ATTENUATION_INVERSE);
     BIND_ENUM_CONSTANT(ATTENUATION_LINEAR);
     BIND_ENUM_CONSTANT(ATTENUATION_CUSTOM_CURVE);

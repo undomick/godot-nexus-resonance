@@ -1,9 +1,9 @@
-#include "resonance_player.h"
 #include "resonance_runtime.h"
 #include "resonance_ambisonic_player.h"
 #include "resonance_audio_effect.h"
 #include "resonance_constants.h"
 #include "resonance_key_enum_hint.h"
+#include "resonance_player.h"
 #include "resonance_server.h"
 
 #include <godot_cpp/classes/audio_stream_player.hpp>
