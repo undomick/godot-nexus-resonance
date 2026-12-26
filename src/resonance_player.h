@@ -868,6 +868,23 @@ class ResonancePlayer : public Node3D {
     void set_attenuation_model_raw(int p_model);
     int get_attenuation_model_raw() const;
 
+    void set_area_mask(uint32_t p_mask);
+    uint32_t get_area_mask() const;
+    void set_emission_angle_enabled(bool p_enable);
+    bool is_emission_angle_enabled() const;
+    void set_emission_angle(float p_angle);
+    float get_emission_angle() const;
+    void set_emission_angle_filter_attenuation_db(float p_attenuation_db);
+    float get_emission_angle_filter_attenuation_db() const;
+    void set_attenuation_filter_cutoff_hz(float p_freq);
+    float get_attenuation_filter_cutoff_hz() const;
+    void set_attenuation_filter_db(float p_db);
+    float get_attenuation_filter_db() const;
+    void set_doppler_tracking_raw(int p_tracking);
+    int get_doppler_tracking_raw() const;
+    void set_playback_type_raw(int p_playback_type);
+    int get_playback_type_raw() const;
+
     void set_pathing_probe_volume(const NodePath& p_path);
     NodePath get_pathing_probe_volume() const;
     float get_effective_volume_linear_cached() const { return cached_effective_volume_linear_.load(std::memory_order_relaxed); }

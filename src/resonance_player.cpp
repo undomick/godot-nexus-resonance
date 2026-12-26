@@ -569,6 +569,83 @@ int ResonancePlayer::get_attenuation_model_raw() const {
     return static_cast<int>(user_attenuation_model_);
 }
 
+void ResonancePlayer::set_area_mask(uint32_t p_mask) {
+    if (internal_player_)
+        internal_player_->set_area_mask(p_mask);
+}
+
+uint32_t ResonancePlayer::get_area_mask() const {
+    return internal_player_ ? internal_player_->get_area_mask() : 1u;
+}
+
+void ResonancePlayer::set_emission_angle_enabled(bool p_enable) {
+    if (internal_player_)
+        internal_player_->set_emission_angle_enabled(p_enable);
+}
+
+bool ResonancePlayer::is_emission_angle_enabled() const {
+    return internal_player_ ? internal_player_->is_emission_angle_enabled() : false;
+}
+
+void ResonancePlayer::set_emission_angle(float p_angle) {
+    if (internal_player_)
+        internal_player_->set_emission_angle(p_angle);
+}
+
+float ResonancePlayer::get_emission_angle() const {
+    return internal_player_ ? internal_player_->get_emission_angle() : 45.0f;
+}
+
+void ResonancePlayer::set_emission_angle_filter_attenuation_db(float p_attenuation_db) {
+    if (internal_player_)
+        internal_player_->set_emission_angle_filter_attenuation_db(p_attenuation_db);
+}
+
+float ResonancePlayer::get_emission_angle_filter_attenuation_db() const {
+    return internal_player_ ? internal_player_->get_emission_angle_filter_attenuation_db() : -12.0f;
+}
+
+void ResonancePlayer::set_attenuation_filter_cutoff_hz(float p_freq) {
+    if (internal_player_)
+        internal_player_->set_attenuation_filter_cutoff_hz(p_freq);
+}
+
+float ResonancePlayer::get_attenuation_filter_cutoff_hz() const {
+    return internal_player_ ? internal_player_->get_attenuation_filter_cutoff_hz() : 5000.0f;
+}
+
+void ResonancePlayer::set_attenuation_filter_db(float p_db) {
+    if (internal_player_)
+        internal_player_->set_attenuation_filter_db(p_db);
+}
+
+float ResonancePlayer::get_attenuation_filter_db() const {
+    return internal_player_ ? internal_player_->get_attenuation_filter_db() : -24.0f;
+}
+
+void ResonancePlayer::set_doppler_tracking_raw(int p_tracking) {
+    if (!internal_player_)
+        return;
+    const int clamped = std::clamp(p_tracking, 0, 2);
+    internal_player_->set_doppler_tracking(static_cast<AudioStreamPlayer3D::DopplerTracking>(clamped));
+}
+
+int ResonancePlayer::get_doppler_tracking_raw() const {
+    return internal_player_ ? static_cast<int>(internal_player_->get_doppler_tracking()) : 0;
+}
+
+void ResonancePlayer::set_playback_type_raw(int p_playback_type) {
+    if (!internal_player_)
+        return;
+    const int max_mode = static_cast<int>(AudioServer::PLAYBACK_TYPE_MAX) - 1;
+    const int clamped = std::clamp(p_playback_type, 0, std::max(0, max_mode));
+    internal_player_->set_playback_type(static_cast<AudioServer::PlaybackType>(clamped));
+}
+
+int ResonancePlayer::get_playback_type_raw() const {
+    return internal_player_ ? static_cast<int>(internal_player_->get_playback_type()) : 0;
+}
+
 void ResonancePlayer::_enter_tree() {
     if (internal_player_ && !internal_player_parented_) {
         add_child(internal_player_, false, Node::INTERNAL_MODE_FRONT);
