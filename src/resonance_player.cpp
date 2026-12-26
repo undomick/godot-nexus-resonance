@@ -409,7 +409,176 @@ Ref<AudioStreamPlayback> ResonanceReverbStream::_instantiate_playback() const {
     return pb;
 }
 
+ResonancePlayer::ResonancePlayer() {
+    internal_player_ = memnew(AudioStreamPlayer3D);
+    internal_player_->set_name("_ResonanceInternalASP3D");
+}
+
+void ResonancePlayer::_on_internal_asp3d_finished() {
+    Engine* eng = Engine::get_singleton();
+    const bool editor = eng && eng->is_editor_hint();
+    // With player_config at runtime, _nexus_deferred_emit_finished emits "finished" once at dry EOS.
+    if (editor || !player_config.is_valid()) {
+        emit_signal(StringName("finished"));
+    }
+}
+
+void ResonancePlayer::hard_stop() {
+    Node* reverb_child = get_node_or_null(NodePath("ResonanceReverbOutput"));
+    if (reverb_child && reverb_child->is_class("AudioStreamPlayer")) {
+        if (AudioStreamPlayer* rp = Object::cast_to<AudioStreamPlayer>(reverb_child))
+            rp->stop();
+    }
+    if (internal_player_)
+        internal_player_->stop();
+    _publish_playing_for_audio();
+}
+
+bool ResonancePlayer::is_playing() const {
+    return internal_player_ ? internal_player_->is_playing() : false;
+}
+
+void ResonancePlayer::set_playing(bool p_enable) {
+    if (p_enable)
+        play(0.0f);
+    else
+        stop();
+}
+
+float ResonancePlayer::get_playback_position() {
+    return internal_player_ ? internal_player_->get_playback_position() : 0.0f;
+}
+
+void ResonancePlayer::seek(float p_to_position) {
+    if (internal_player_)
+        internal_player_->seek(p_to_position);
+}
+
+Ref<AudioStreamPlayback> ResonancePlayer::get_stream_playback() {
+    return internal_player_ ? internal_player_->get_stream_playback() : Ref<AudioStreamPlayback>();
+}
+
+bool ResonancePlayer::has_stream_playback() {
+    return internal_player_ ? internal_player_->has_stream_playback() : false;
+}
+
+void ResonancePlayer::set_volume_db(float p_db) {
+    if (internal_player_)
+        internal_player_->set_volume_db(p_db);
+    _refresh_effective_volume_cache();
+}
+
+float ResonancePlayer::get_volume_db() const {
+    return internal_player_ ? internal_player_->get_volume_db() : 0.0f;
+}
+
+void ResonancePlayer::set_unit_size(float p_size) {
+    if (internal_player_)
+        internal_player_->set_unit_size(p_size);
+}
+
+float ResonancePlayer::get_unit_size() const {
+    return internal_player_ ? internal_player_->get_unit_size() : 10.0f;
+}
+
+void ResonancePlayer::set_max_db(float p_db) {
+    if (internal_player_)
+        internal_player_->set_max_db(p_db);
+    _refresh_effective_volume_cache();
+}
+
+float ResonancePlayer::get_max_db() const {
+    return internal_player_ ? internal_player_->get_max_db() : 3.0f;
+}
+
+void ResonancePlayer::set_pitch_scale(float p_scale) {
+    if (internal_player_)
+        internal_player_->set_pitch_scale(p_scale);
+}
+
+float ResonancePlayer::get_pitch_scale() const {
+    return internal_player_ ? internal_player_->get_pitch_scale() : 1.0f;
+}
+
+void ResonancePlayer::set_autoplay(bool p_enable) {
+    autoplay_ = p_enable;
+}
+
+bool ResonancePlayer::is_autoplay_enabled() const {
+    return autoplay_;
+}
+
+void ResonancePlayer::set_stream_paused(bool p_pause) {
+    if (internal_player_)
+        internal_player_->set_stream_paused(p_pause);
+}
+
+bool ResonancePlayer::get_stream_paused() const {
+    return internal_player_ ? internal_player_->get_stream_paused() : false;
+}
+
+void ResonancePlayer::set_max_distance(float p_meters) {
+    user_max_distance_ = std::max(0.0f, p_meters);
+    if (internal_player_ && !player_config.is_valid())
+        internal_player_->set_max_distance(user_max_distance_);
+}
+
+float ResonancePlayer::get_max_distance() const {
+    return player_config.is_valid()
+               ? (internal_player_ ? internal_player_->get_max_distance() : 0.0f)
+               : user_max_distance_;
+}
+
+void ResonancePlayer::set_max_polyphony(int p_max_polyphony) {
+    if (internal_player_)
+        internal_player_->set_max_polyphony(p_max_polyphony);
+}
+
+int ResonancePlayer::get_max_polyphony() const {
+    return internal_player_ ? internal_player_->get_max_polyphony() : 1;
+}
+
+void ResonancePlayer::set_panning_strength(float p_panning_strength) {
+    if (internal_player_)
+        internal_player_->set_panning_strength(p_panning_strength);
+}
+
+float ResonancePlayer::get_panning_strength() const {
+    return internal_player_ ? internal_player_->get_panning_strength() : 1.0f;
+}
+
+void ResonancePlayer::set_bus(const StringName& p_bus) {
+    if (internal_player_)
+        internal_player_->set_bus(p_bus);
+}
+
+StringName ResonancePlayer::get_bus() const {
+    return internal_player_ ? internal_player_->get_bus() : StringName("Master");
+}
+
+void ResonancePlayer::set_attenuation_model_raw(int p_model) {
+    const int clamped = std::clamp(p_model, 0, 3);
+    user_attenuation_model_ = static_cast<AudioStreamPlayer3D::AttenuationModel>(clamped);
+    if (internal_player_ && !player_config.is_valid())
+        internal_player_->set_attenuation_model(user_attenuation_model_);
+}
+
+int ResonancePlayer::get_attenuation_model_raw() const {
+    if (internal_player_ && player_config.is_valid())
+        return static_cast<int>(internal_player_->get_attenuation_model());
+    return static_cast<int>(user_attenuation_model_);
+}
+
 void ResonancePlayer::_enter_tree() {
+    if (internal_player_ && !internal_player_parented_) {
+        add_child(internal_player_, false, Node::INTERNAL_MODE_FRONT);
+        internal_player_parented_ = true;
+    }
+    if (internal_player_) {
+        const Callable fin_cb = callable_mp(this, &ResonancePlayer::_on_internal_asp3d_finished);
+        if (!internal_player_->is_connected("finished", fin_cb))
+            internal_player_->connect("finished", fin_cb);
+    }
     reverb_parent_link_->set(this);
     set_process_priority(resonance::kResonancePlayerProcessPriority);
     set_physics_process_priority(resonance::kResonancePlayerProcessPriority);
@@ -454,10 +623,10 @@ void ResonancePlayer::_ready() {
 }
 
 void ResonancePlayer::_apply_steam_mode_asp3d_guards() {
-    // Godot still cuts off at max_distance > 0 even with ATTENUATION_DISABLED. Clear both so the node's own
-    // distance settings cannot shape the mix a second time.
-    set_attenuation_model(AttenuationModel::ATTENUATION_DISABLED);
-    set_max_distance(0.0f);
+    if (!internal_player_)
+        return;
+    internal_player_->set_attenuation_model(AudioStreamPlayer3D::ATTENUATION_DISABLED);
+    internal_player_->set_max_distance(0.0f);
 }
 
 void ResonancePlayer::_publish_playing_for_audio() {
@@ -478,13 +647,7 @@ void ResonancePlayer::_exit_tree() {
     last_pushed_playback_params_valid_ = false;
     coeff_smooth_initialized_ = false;
     coeff_smooth_source_handle_ = -1;
-    Node* reverb_child = get_node_or_null(NodePath("ResonanceReverbOutput"));
-    if (reverb_child && reverb_child->is_class("AudioStreamPlayer")) {
-        if (AudioStreamPlayer* rp = Object::cast_to<AudioStreamPlayer>(reverb_child))
-            rp->stop();
-    }
-    AudioStreamPlayer3D::stop();
-    _publish_playing_for_audio();
+    hard_stop();
     reverb_parent_link_->orphan();
     debug_drawer.cleanup();
     directivity_drawer_.cleanup();
@@ -501,6 +664,10 @@ ResonancePlayer::~ResonancePlayer() {
     for (ResonanceStreamPlayback* p : copy) {
         if (p)
             p->internal_orphan_owner_player();
+    }
+    if (!internal_player_parented_ && internal_player_) {
+        memdelete(internal_player_);
+        internal_player_ = nullptr;
     }
     cleanup_shared_reflection();
 }
@@ -710,6 +877,11 @@ void ResonancePlayer::_present_player_debug_overlay_from_cache(double delta, Res
 }
 
 void ResonancePlayer::_notification(int p_what) {
+    if (p_what == NOTIFICATION_PREDELETE) {
+        if (internal_player_parented_)
+            internal_player_ = nullptr;
+        return;
+    }
     if (p_what == NOTIFICATION_ENTER_TREE || p_what == NOTIFICATION_CHILD_ORDER_CHANGED) {
         Engine* eng = Engine::get_singleton();
         if (!eng || !eng->is_editor_hint())
@@ -893,7 +1065,8 @@ void ResonancePlayer::_process(double delta) {
             soft_stop_elapsed_sec_ = -1.0;
             soft_stop_mix_stall_sec_ = 0.0;
             soft_stop_last_mix_calls_ = 0;
-            AudioStreamPlayer3D::stop();
+            if (internal_player_)
+                internal_player_->stop();
             return;
         }
         // Force-stop only when _mix stalls (Dummy driver) or the absolute cap is hit; an active tail drain
@@ -918,7 +1091,8 @@ void ResonancePlayer::_process(double delta) {
                 soft_stop_elapsed_sec_ = -1.0;
                 soft_stop_mix_stall_sec_ = 0.0;
                 soft_stop_last_mix_calls_ = 0;
-                AudioStreamPlayer3D::stop();
+                if (internal_player_)
+                    internal_player_->stop();
                 return;
             }
         }
@@ -1591,28 +1765,31 @@ void ResonancePlayer::set_stream(const Ref<AudioStream>& p_stream) {
     if (!player_config.is_valid()) {
         logical_stream_.unref();
         internal_stream.unref();
-        AudioStreamPlayer3D::set_stream(p_stream);
+        if (internal_player_)
+            internal_player_->set_stream(p_stream);
         return;
     }
     logical_stream_ = p_stream;
     if (editor) {
         internal_stream.unref();
-        AudioStreamPlayer3D::set_stream(p_stream);
+        if (internal_player_)
+            internal_player_->set_stream(p_stream);
         return;
     }
     if (!internal_stream.is_valid())
         internal_stream.instantiate();
     internal_stream->set_base_stream(logical_stream_);
     internal_stream->set_stream_owner(this);
-    AudioStreamPlayer3D::set_stream(internal_stream);
+    if (internal_player_)
+        internal_player_->set_stream(internal_stream);
 }
 
 Ref<AudioStream> ResonancePlayer::get_stream() const {
     if (!player_config.is_valid())
-        return AudioStreamPlayer3D::get_stream();
+        return (internal_player_ ? internal_player_->get_stream() : Ref<AudioStream>());
     if (logical_stream_.is_valid())
         return logical_stream_;
-    return AudioStreamPlayer3D::get_stream();
+    return (internal_player_ ? internal_player_->get_stream() : Ref<AudioStream>());
 }
 
 Ref<AudioStream> ResonancePlayer::get_inner_stream() const {
@@ -1660,7 +1837,8 @@ Ref<AudioStreamPlayback> ResonancePlayer::get_inner_stream_playback() {
 void ResonancePlayer::play(float from_position) {
     Engine* eng = Engine::get_singleton();
     if (eng && eng->is_editor_hint()) {
-        AudioStreamPlayer3D::play(from_position);
+        if (internal_player_)
+            internal_player_->play(from_position);
         _publish_playing_for_audio();
         return;
     }
@@ -1680,7 +1858,8 @@ void ResonancePlayer::play(float from_position) {
         ResonanceServer* srv = ResonanceServer::get_singleton();
         _try_ensure_source_and_sync(srv, false);
     }
-    AudioStreamPlayer3D::play(from_position);
+    if (internal_player_)
+        internal_player_->play(from_position);
     _publish_playing_for_audio();
     if (player_config.is_valid()) {
         _sync_source_simulation_activity(ResonanceServer::get_singleton());
@@ -1701,7 +1880,7 @@ void ResonancePlayer::play(float from_position) {
 void ResonancePlayer::_update_stream_setup() {
     if (!player_config.is_valid())
         return;
-    const Ref<AudioStream> engine_s = AudioStreamPlayer3D::get_stream();
+    const Ref<AudioStream> engine_s = (internal_player_ ? internal_player_->get_stream() : Ref<AudioStream>());
     if (internal_stream.is_valid() && engine_s == internal_stream) {
         if (ResonanceStream* ris = Object::cast_to<ResonanceStream>(internal_stream.ptr())) {
             ris->set_stream_owner(this);
@@ -1714,7 +1893,8 @@ void ResonancePlayer::_update_stream_setup() {
         internal_stream.instantiate();
     internal_stream->set_base_stream(logical_stream_);
     internal_stream->set_stream_owner(this);
-    AudioStreamPlayer3D::set_stream(internal_stream);
+    if (internal_player_)
+        internal_player_->set_stream(internal_stream);
 }
 
 void ResonancePlayer::play_stream(double from_pos) {
@@ -1739,13 +1919,7 @@ void ResonancePlayer::stop() {
 
     // In the editor or without a config, stop hard like a plain AudioStreamPlayer3D.
     if (editor || !player_config.is_valid()) {
-        Node* reverb_child = get_node_or_null(NodePath("ResonanceReverbOutput"));
-        if (reverb_child && reverb_child->is_class("AudioStreamPlayer")) {
-            if (AudioStreamPlayer* rp = Object::cast_to<AudioStreamPlayer>(reverb_child))
-                rp->stop();
-        }
-        AudioStreamPlayer3D::stop();
-        _publish_playing_for_audio();
+        hard_stop();
         return;
     }
 
@@ -1767,13 +1941,7 @@ void ResonancePlayer::stop() {
     } else {
         // No Resonance voice to soft-stop, e.g. a native AudioStreamPolyphonic: stop hard.
         soft_stop_elapsed_sec_ = -1.0;
-        Node* reverb_child = get_node_or_null(NodePath("ResonanceReverbOutput"));
-        if (reverb_child && reverb_child->is_class("AudioStreamPlayer")) {
-            if (AudioStreamPlayer* rp = Object::cast_to<AudioStreamPlayer>(reverb_child))
-                rp->stop();
-        }
-        AudioStreamPlayer3D::stop();
-        _publish_playing_for_audio();
+        hard_stop();
     }
 }
 
@@ -1862,7 +2030,11 @@ void ResonancePlayer::set_player_config(const Ref<Resource>& p_config) {
         const Ref<AudioStream> logical = logical_stream_;
         internal_stream.unref();
         logical_stream_.unref();
-        AudioStreamPlayer3D::set_stream(logical);
+        if (internal_player_) {
+            internal_player_->set_stream(logical);
+            internal_player_->set_attenuation_model(user_attenuation_model_);
+            internal_player_->set_max_distance(user_max_distance_);
+        }
     } else if (player_config.is_valid()) {
         set_process(true);
         _apply_steam_mode_asp3d_guards();
@@ -2178,7 +2350,7 @@ Dictionary ResonancePlayer::get_audio_instrumentation() {
     Dictionary d;
     if (!player_config.is_valid())
         return d;
-    d["godot_attenuation_model"] = (int)get_attenuation_model();
+    d["godot_attenuation_model"] = get_attenuation_model_raw();
     d["godot_pitch_scale"] = get_pitch_scale();
     d["godot_max_distance"] = get_max_distance();
     d["godot_max_db"] = get_max_db();
